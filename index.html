@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Market Share por Tienda — Cancino</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background:#f5f5f5; color:#1a1a1a; margin:0; padding:1.5rem; }
+  h1 { font-size:18px; font-weight:500; margin:0 0 1.5rem; display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  .badge { font-size:11px; background:#e8f5e9; color:#2e7d32; padding:3px 9px; border-radius:20px; font-weight:400; }
+  .card { background:#fff; border-radius:12px; border:0.5px solid #e0e0e0; padding:1.25rem 1.5rem; margin-bottom:1.25rem; }
+  .ctrl-row { display:flex; flex-wrap:wrap; gap:14px; align-items:flex-end; }
+  .ctrl-group { display:flex; flex-direction:column; gap:5px; }
+  .ctrl-group label { font-size:12px; color:#666; }
+  select { font-size:14px; padding:6px 10px; border:0.5px solid #ccc; border-radius:8px; background:#fff; min-width:200px; cursor:pointer; }
+  .btn-row { display:flex; gap:6px; flex-wrap:wrap; }
+  .tog-btn { padding:6px 14px; border-radius:8px; border:0.5px solid #ccc; background:transparent; color:#666; font-size:13px; cursor:pointer; transition:all .15s; white-space:nowrap; }
+  .tog-btn.active { background:#f0f0f0; color:#1a1a1a; border-color:#999; font-weight:500; }
+  .tog-btn.accent { border-color:#4f46e5; color:#4f46e5; }
+  .tog-btn.accent.active { background:#eef2ff; border-color:#4f46e5; color:#4f46e5; }
+  .legend-row { display:flex; gap:16px; margin-bottom:1rem; font-size:13px; color:#444; flex-wrap:wrap; }
+  .leg-item { display:flex; align-items:center; gap:7px; }
+  .leg-sq { width:12px; height:12px; border-radius:3px; flex-shrink:0; }
+  .metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; margin-top:1.25rem; }
+  .mc { background:#f7f7f7; border-radius:8px; padding:.75rem 1rem; transition: box-shadow .15s, background .15s; }
+  .mc.selected { background:#fff; box-shadow: 0 0 0 2px #4f46e5; }
+  .mc .lbl { font-size:11px; color:#888; margin:0 0 4px; }
+  .mc .val { font-size:20px; font-weight:500; color:#1a1a1a; margin:0; line-height:1.2; }
+  .mc .sub { font-size:11px; color:#aaa; margin:3px 0 0; }
+  .mc .delta { font-size:11px; font-weight:500; margin:4px 0 0; }
+  .delta.up   { color:#16a34a; }
+  .delta.down { color:#dc2626; }
+  .delta.flat { color:#aaa; }
+  .month-pill { display:inline-block; background:#4f46e5; color:#fff; font-size:11px; padding:2px 8px; border-radius:20px; margin-bottom:6px; }
+  .note { font-size:11px; color:#aaa; margin:.75rem 0 0; }
+  .click-hint { font-size:11px; color:#aaa; margin:.5rem 0 0; display:flex; align-items:center; gap:4px; }
+  .loading { text-align:center; padding:4rem; color:#888; font-size:14px; }
+  .spinner { width:32px; height:32px; border:3px solid #eee; border-top-color:#999; border-radius:50%; animation:spin .7s linear infinite; margin:0 auto 1rem; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  .error-box { background:#fff3f3; border:0.5px solid #f5c6c6; border-radius:10px; padding:1.25rem; color:#c0392b; font-size:13px; line-height:1.6; }
+  .error-box strong { display:block; margin-bottom:.5rem; }
+  .divider { width:1px; height:32px; background:#e0e0e0; align-self:flex-end; margin:0 2px; }
+</style>
+</head>
+<body>
+
+<h1>Market Share por Plataforma <span class="badge" id="updatedBadge"></span></h1>
+
+<div id="errorBox" class="error-box" style="display:none;"></div>
+<div id="loadingBox" class="loading"><div class="spinner"></div>Cargando datos desde Google Sheets…</div>
+
+<div id="mainContent" style="display:none;">
+  <div class="card">
+    <div class="ctrl-row">
+      <div class="ctrl-group">
+        <label>Tienda</label>
+        <select id="storeSelect" onchange="onStoreChange()"></select>
+      </div>
+      <div class="divider"></div>
+      <div class="ctrl-group">
+        <label>Período</label>
+        <div class="btn-row" id="periodRow"></div>
+      </div>
+      <div class="divider"></div>
+      <div class="ctrl-group">
+        <label>Vista</label>
+        <div class="btn-row">
+          <button class="tog-btn active" data-view="area" onclick="setView('area',this)">Área</button>
+          <button class="tog-btn" data-view="bar" onclick="setView('bar',this)">Barras</button>
+          <button class="tog-btn" data-view="line" onclick="setView('line',this)">Líneas</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div id="legendRow" class="legend-row"></div>
+    <div style="position:relative;width:100%;height:320px;">
+      <canvas id="chart"></canvas>
+    </div>
+    <p class="click-hint" id="clickHint">▲ Haz clic en cualquier punto de la gráfica para ver el detalle del mes</p>
+    <div id="metrics" class="metrics"></div>
+    <p class="note" id="noteEl"></p>
+  </div>
+</div>
+
+<script>
+const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzEgaYctyuAC6XtYFhP0jwD3Uuy3iibNOgYaMzp7LiK9yg04erzQyNHvMXjFngiskaZYQ/exec";
+
+const MONTH_NAMES = ['','Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
+const COLORS = {
+  Didi:     { solid:'#FF6B35', light:'#FF6B35CC', faint:'#FF6B3533' },
+  Rappi:    { solid:'#FF0032', light:'#FF0032CC', faint:'#FF003233' },
+  UberEats: { solid:'#06C167', light:'#06C167CC', faint:'#06C16733' },
+};
+const ALL_STORES_LABEL = "— TODAS LAS TIENDAS —";
+
+let DB          = null;
+let curMode     = '2024';
+let curView     = 'area';
+let chart       = null;
+let lastRender  = null;  // guarda share/totals/months del render actual para click
+let selectedIdx = null;  // índice del mes seleccionado (null = vista global)
+
+// ── Fetch ─────────────────────────────────────────────────────────
+async function loadData() {
+  try {
+    const res = await fetch(SCRIPT_URL);
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    DB = await res.json();
+    if (DB.error) throw new Error(DB.error);
+    if (DB.updated) {
+      const d = new Date(DB.updated);
+      document.getElementById('updatedBadge').textContent =
+        'Actualizado ' + d.toLocaleDateString('es-MX',{day:'numeric',month:'short'})
+        + ' ' + d.toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit'});
+    }
+    initUI();
+    document.getElementById('loadingBox').style.display  = 'none';
+    document.getElementById('mainContent').style.display = 'block';
+  } catch(err) {
+    document.getElementById('loadingBox').style.display = 'none';
+    const box = document.getElementById('errorBox');
+    box.style.display = 'block';
+    box.innerHTML = `<strong>⚠️ No se pudieron cargar los datos</strong>${err.message}<br><br>
+      Verifica que la URL del script sea correcta y el acceso sea "Anyone".`;
+  }
+}
+
+// ── Init ──────────────────────────────────────────────────────────
+function initUI() {
+  const sel = document.getElementById('storeSelect');
+  const oAll = document.createElement('option');
+  oAll.value = ALL_STORES_LABEL; oAll.textContent = ALL_STORES_LABEL;
+  sel.appendChild(oAll);
+  const sep = document.createElement('option'); sep.disabled = true; sep.textContent = '──────────────';
+  sel.appendChild(sep);
+  DB.stores.forEach(s => {
+    const o = document.createElement('option'); o.value = s; o.textContent = s;
+    sel.appendChild(o);
+  });
+
+  const years = Object.keys(DB.monthsPerYear).map(Number).sort();
+  const periodRow = document.getElementById('periodRow');
+  years.forEach(y => {
+    const btn = document.createElement('button');
+    btn.className    = 'tog-btn' + (String(y) === curMode ? ' active' : '');
+    btn.textContent  = y;
+    btn.dataset.mode = String(y);
+    btn.onclick      = () => setMode(String(y), btn);
+    periodRow.appendChild(btn);
+  });
+  const btnTend = document.createElement('button');
+  btnTend.className    = 'tog-btn accent';
+  btnTend.textContent  = '2025 + 2026 →';
+  btnTend.dataset.mode = 'tendencia';
+  btnTend.onclick      = () => setMode('tendencia', btnTend);
+  periodRow.appendChild(btnTend);
+
+  render();
+}
+
+function setMode(mode, btn) {
+  curMode     = mode;
+  selectedIdx = null;
+  document.querySelectorAll('#periodRow .tog-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  render();
+}
+
+function setView(view, btn) {
+  curView = view;
+  document.querySelectorAll('[data-view]').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  render();
+}
+
+function onStoreChange() { selectedIdx = null; render(); }
+
+// ── Datos consolidados ────────────────────────────────────────────
+function mergedData(year) {
+  const months = DB.monthsPerYear[year] || [];
+  const plats  = DB.platforms;
+  const raw    = {};
+  plats.forEach(p => { raw[p] = Array(months.length).fill(0); });
+  DB.stores.forEach(store => {
+    plats.forEach(p => {
+      const vals = DB.data[store]?.[p]?.[year];
+      if (!vals) return;
+      vals.slice(0, months.length).forEach((v, i) => { raw[p][i] += v; });
+    });
+  });
+  return raw;
+}
+
+// ── Cálculo share ─────────────────────────────────────────────────
+function computeShare(rawByPlat, months) {
+  const plats  = DB.platforms;
+  const totals = months.map((_, i) => plats.reduce((s,p) => s + (rawByPlat[p][i]||0), 0));
+  const share  = {};
+  plats.forEach(p => {
+    share[p] = rawByPlat[p].map((v,i) => totals[i]>0 ? Math.round(v/totals[i]*1000)/10 : 0);
+  });
+  return { share, totals };
+}
+
+// ── Render ────────────────────────────────────────────────────────
+function render() {
+  if (!DB) return;
+  const store   = document.getElementById('storeSelect').value;
+  const isAll   = store === ALL_STORES_LABEL;
+  const plats   = DB.platforms;
+  const isTrend = curMode === 'tendencia';
+  let labels, datasets, share, totals, months, yearLabel;
+
+  if (isTrend) {
+    const months25 = DB.monthsPerYear[2025] || [];
+    const months26 = DB.monthsPerYear[2026] || [];
+    labels = [
+      ...months25.map(m => MONTH_NAMES[m] + " '25"),
+      ...months26.map(m => MONTH_NAMES[m] + " '26"),
+    ];
+    const raw = {};
+    plats.forEach(p => {
+      const r25 = isAll ? mergedData(2025)[p] : (DB.data[store]?.[p]?.[2025] || Array(months25.length).fill(0));
+      const r26 = isAll ? mergedData(2026)[p] : (DB.data[store]?.[p]?.[2026] || Array(months26.length).fill(0));
+      raw[p] = [...r25.slice(0,months25.length), ...r26.slice(0,months26.length)];
+    });
+    months    = [...months25, ...months26];
+    yearLabel = '2025–2026';
+    const res = computeShare(raw, months);
+    share  = res.share;
+    totals = res.totals;
+    datasets = buildDatasets(plats, share, false);
+    datasets.push({
+      label: '_separator',
+      data:  labels.map((_, i) => i === months25.length - 1 ? 100 : null),
+      type:  'bar', backgroundColor:'rgba(0,0,0,0.06)',
+      barThickness:2, borderWidth:0, pointRadius:0, hoverRadius:0,
+    });
+  } else {
+    const year = Number(curMode);
+    months     = DB.monthsPerYear[year] || [];
+    yearLabel  = String(year);
+    labels     = months.map(m => MONTH_NAMES[m]);
+    const raw  = isAll ? mergedData(year) : (() => {
+      const r = {};
+      plats.forEach(p => { r[p] = DB.data[store]?.[p]?.[year] || Array(months.length).fill(0); });
+      return r;
+    })();
+    const res = computeShare(raw, months);
+    share  = res.share;
+    totals = res.totals;
+    datasets = buildDatasets(plats, share, true);
+  }
+
+  // Guardar estado para uso en click
+  lastRender = { share, totals, months, yearLabel, labels };
+
+  buildLegend(plats);
+  buildMetrics(selectedIdx);
+  drawChart(labels, datasets, isTrend);
+
+  const lastMonth = months[months.length-1];
+  document.getElementById('noteEl').textContent =
+    curMode === 'tendencia'
+      ? 'Vista interanual: 2025 completo + 2026 disponible. La barra gris marca el cambio de año.'
+      : curMode === '2026'
+        ? `Mostrando enero–${MONTH_NAMES[lastMonth]} 2026.`
+        : '';
+}
+
+function buildDatasets(plats, share, stacked) {
+  const fill = curView === 'area';
+  return plats.map(p => ({
+    label:            p,
+    data:             share[p],
+    backgroundColor:  stacked && curView !== 'line' ? COLORS[p].light : COLORS[p].faint,
+    borderColor:      COLORS[p].solid,
+    borderWidth:      2,
+    fill:             fill && stacked ? 'origin' : false,
+    tension:          0.35,
+    pointRadius:      curView === 'line' ? 4 : 2,
+    pointHoverRadius: 7,
+    pointHitRadius:   16,
+  }));
+}
+
+function drawChart(labels, datasets, forceLine) {
+  const type    = (!forceLine && curView === 'bar') ? 'bar' : 'line';
+  const stacked = !forceLine && curView !== 'line';
+
+  if (chart) chart.destroy();
+  chart = new Chart(document.getElementById('chart'), {
+    type,
+    data: { labels, datasets },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      onClick: (evt) => handleChartClick(evt),
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          filter: item => item.dataset.label !== '_separator',
+          callbacks: { label: ctx => ` ${ctx.dataset.label}: ${ctx.parsed.y?.toFixed(1)}%` }
+        }
+      },
+      scales: {
+        x: {
+          stacked,
+          grid:  { display: false },
+          ticks: { autoSkip: false, maxRotation: 45, font:{ size:11 } }
+        },
+        y: {
+          stacked,
+          min: 0, max: stacked ? 100 : undefined,
+          ticks: { callback: v => v+'%', font:{ size:11 }, maxTicksLimit:6 },
+          grid:  { color:'rgba(0,0,0,0.06)' }
+        }
+      }
+    }
+  });
+}
+
+// ── Click en gráfica ──────────────────────────────────────────────
+function handleChartClick(evt) {
+  if (!chart || !lastRender) return;
+  const pts = chart.getElementsAtEventForMode(evt, 'index', { intersect: false }, true);
+  if (!pts.length) {
+    // Click en zona vacía → resetear a vista global
+    selectedIdx = null;
+    buildMetrics(null);
+    document.getElementById('clickHint').textContent = '▲ Haz clic en cualquier punto de la gráfica para ver el detalle del mes';
+    return;
+  }
+  const idx = pts[0].index;
+  // Si el dataset clickeado es el separador, ignorar
+  if (chart.data.datasets[pts[0].datasetIndex]?.label === '_separator') return;
+
+  selectedIdx = idx;
+  buildMetrics(idx);
+  document.getElementById('clickHint').textContent = '✕ Haz clic en un área vacía de la gráfica para volver a la vista general';
+}
+
+// ── Helpers YoY ───────────────────────────────────────────────────
+// Dado un mes (número 1-12) y un año, devuelve el total de ventas de ese mes
+// para la tienda/selección actual, buscando en DB directamente.
+function getRawTotalForMonth(monthNum, year, store, isAll) {
+  const plats = DB.platforms;
+  const months = DB.monthsPerYear[year] || [];
+  const monthIdx = months.indexOf(monthNum);
+  if (monthIdx === -1) return null; // ese mes no existe en ese año
+
+  let total = 0;
+  if (isAll) {
+    DB.stores.forEach(s => {
+      plats.forEach(p => {
+        const vals = DB.data[s]?.[p]?.[year];
+        total += vals ? (vals[monthIdx] || 0) : 0;
+      });
+    });
+  } else {
+    plats.forEach(p => {
+      const vals = DB.data[store]?.[p]?.[year];
+      total += vals ? (vals[monthIdx] || 0) : 0;
+    });
+  }
+  return total;
+}
+
+// Dado un mes (número 1-12) y un año, devuelve el share de cada plataforma
+function getShareForMonth(monthNum, year, store, isAll) {
+  const plats  = DB.platforms;
+  const months = DB.monthsPerYear[year] || [];
+  const monthIdx = months.indexOf(monthNum);
+  if (monthIdx === -1) return null;
+
+  const raw = {};
+  plats.forEach(p => { raw[p] = 0; });
+
+  if (isAll) {
+    DB.stores.forEach(s => {
+      plats.forEach(p => {
+        const vals = DB.data[s]?.[p]?.[year];
+        raw[p] += vals ? (vals[monthIdx] || 0) : 0;
+      });
+    });
+  } else {
+    plats.forEach(p => {
+      const vals = DB.data[store]?.[p]?.[year];
+      raw[p] = vals ? (vals[monthIdx] || 0) : 0;
+    });
+  }
+
+  const totalRaw = plats.reduce((s,p) => s + raw[p], 0);
+  const shareOut = {};
+  plats.forEach(p => {
+    shareOut[p] = totalRaw > 0 ? Math.round(raw[p] / totalRaw * 1000) / 10 : 0;
+  });
+  return shareOut;
+}
+
+// ── Métricas ──────────────────────────────────────────────────────
+function buildMetrics(idx) {
+  if (!lastRender) return;
+  const { share, totals, months, yearLabel, labels } = lastRender;
+  const plats  = DB.platforms;
+  const store  = document.getElementById('storeSelect').value;
+  const isAll  = store === ALL_STORES_LABEL;
+  const name   = isAll ? 'Todas las tiendas' : store;
+  const fmt    = v => '$' + Math.round(v).toLocaleString('es-MX');
+
+  const isMonth = idx !== null && idx !== undefined;
+
+  if (isMonth) {
+    // ── Vista de mes específico ──────────────────────────────────
+    const label     = labels[idx];
+    const total     = totals[idx];
+    const totalPrev = idx > 0 ? totals[idx - 1] : null;
+
+    // Determinar año y número de mes actual para buscar YoY
+    // months[] contiene el número de mes (1-12); en modo tendencia los meses se repiten entre años
+    // curMode nos dice el año base; en tendencia, los primeros N son 2025, el resto 2026
+    let curYear, monthNum;
+    if (curMode === 'tendencia') {
+      const months25 = DB.monthsPerYear[2025] || [];
+      if (idx < months25.length) {
+        curYear  = 2025;
+        monthNum = months25[idx];
+      } else {
+        curYear  = 2026;
+        monthNum = (DB.monthsPerYear[2026] || [])[idx - months25.length];
+      }
+    } else {
+      curYear  = Number(curMode);
+      monthNum = months[idx];
+    }
+
+    const prevYear    = curYear - 1;
+    const totalYoY    = getRawTotalForMonth(monthNum, prevYear, store, isAll);
+    const shareYoY    = getShareForMonth(monthNum, prevYear, store, isAll);
+    const hasYoY      = totalYoY !== null && totalYoY > 0;
+    const yoyLabel    = `${MONTH_NAMES[monthNum]} ${prevYear}`;
+
+    // Delta MoM total
+    const momPct    = totalPrev !== null && totalPrev > 0
+      ? ((total - totalPrev) / totalPrev * 100) : null;
+    const momSign   = momPct !== null && momPct >= 0 ? '+' : '';
+    const momCls    = momPct === null ? 'flat' : momPct >= 0 ? 'up' : 'down';
+
+    // Delta YoY total
+    const yoyPct    = hasYoY ? ((total - totalYoY) / totalYoY * 100) : null;
+    const yoySign   = yoyPct !== null && yoyPct >= 0 ? '+' : '';
+    const yoyCls    = yoyPct === null ? 'flat' : yoyPct >= 0 ? 'up' : 'down';
+
+    // Plataforma líder en ese mes
+    const leader    = plats.reduce((a,b) => (share[a][idx]||0) >= (share[b][idx]||0) ? a : b);
+    const leaderCurr = share[leader][idx] || 0;
+    const leaderPrev = idx > 0 ? (share[leader][idx-1] || 0) : null;
+    const leaderYoY  = shareYoY ? shareYoY[leader] : null;
+    const ldMomD     = leaderPrev !== null ? leaderCurr - leaderPrev : null;
+    const ldYoyD     = leaderYoY  !== null ? leaderCurr - leaderYoY  : null;
+
+    const metricsHtml = `
+      <div class="mc selected">
+        <p class="lbl">${name}</p>
+        <div class="month-pill">${label}</div>
+        <p class="val">${fmt(total)}</p>
+        <p class="sub">ventas del mes</p>
+        ${momPct !== null ? `<p class="delta ${momCls}">${momSign}${momPct.toFixed(1)}% MoM vs ${labels[idx-1]}</p>` : ''}
+        ${yoyPct !== null ? `<p class="delta ${yoyCls}">${yoySign}${yoyPct.toFixed(1)}% YoY vs ${yoyLabel}</p>` : hasYoY === false && prevYear >= 2024 ? `<p class="delta flat">Sin dato YoY (${yoyLabel})</p>` : ''}
+      </div>
+      <div class="mc selected">
+        <p class="lbl">Líder en ${label}</p>
+        <p class="val" style="font-size:16px;">${leader}</p>
+        <p class="sub">${leaderCurr.toFixed(1)}% mkt share</p>
+        ${ldMomD !== null ? `<p class="delta ${ldMomD >= 0 ? 'up':'down'}">${ldMomD >= 0?'+':''}${ldMomD.toFixed(1)}pp MoM vs ${labels[idx-1]}</p>` : ''}
+        ${ldYoyD !== null ? `<p class="delta ${ldYoyD >= 0 ? 'up':'down'}">${ldYoyD >= 0?'+':''}${ldYoyD.toFixed(1)}pp YoY vs ${yoyLabel}</p>` : ''}
+      </div>
+      ${plats.map(p => {
+        const curr    = share[p][idx] || 0;
+        const prev    = idx > 0 ? (share[p][idx-1] || 0) : null;
+        const yoy     = shareYoY ? shareYoY[p] : null;
+        const momD    = prev !== null ? curr - prev : null;
+        const yoyD    = yoy  !== null ? curr - yoy  : null;
+        const momCls2 = momD === null ? 'flat' : momD > 0 ? 'up' : momD < 0 ? 'down' : 'flat';
+        const yoyCls2 = yoyD === null ? 'flat' : yoyD > 0 ? 'up' : yoyD < 0 ? 'down' : 'flat';
+        const venta   = Math.round(curr / 100 * total);
+        return `
+        <div class="mc selected" style="border-top:3px solid ${COLORS[p]?.solid||'#999'};">
+          <p class="lbl">${p}</p>
+          <p class="val">${curr.toFixed(1)}%</p>
+          <p class="sub">${fmt(venta)}</p>
+          ${momD !== null
+            ? `<p class="delta ${momCls2}">${momD>=0?'+':''}${momD.toFixed(1)}pp MoM vs ${labels[idx-1]}</p>`
+            : '<p class="delta flat">primer mes</p>'}
+          ${yoyD !== null
+            ? `<p class="delta ${yoyCls2}">${yoyD>=0?'+':''}${yoyD.toFixed(1)}pp YoY vs ${yoyLabel}</p>`
+            : ''}
+        </div>`;
+      }).join('')}
+    `;
+    document.getElementById('metrics').innerHTML = metricsHtml;
+
+  } else {
+    // ── Vista global (promedio del período) ──────────────────────
+    const n       = months.length;
+    const totalSum = totals.reduce((a,b)=>a+b,0);
+    const avg     = {};
+    plats.forEach(p => { avg[p] = n > 0 ? Math.round(share[p].reduce((a,b)=>a+b,0)/n*10)/10 : 0; });
+    const leader  = plats.reduce((a,b) => avg[a]>=avg[b]?a:b);
+    const ventas  = p => totals.reduce((s,t,i) => s+(share[p][i]/100*t),0);
+
+    document.getElementById('metrics').innerHTML = `
+      <div class="mc">
+        <p class="lbl">${name}</p>
+        <p class="val" style="font-size:14px;line-height:1.4;">${yearLabel}</p>
+        <p class="sub">${fmt(totalSum)} total · ${n} ${n===1?'mes':'meses'}</p>
+      </div>
+      <div class="mc">
+        <p class="lbl">Plataforma líder</p>
+        <p class="val" style="font-size:16px;">${leader}</p>
+        <p class="sub">${avg[leader]}% promedio</p>
+      </div>
+      ${plats.map(p=>`
+      <div class="mc" style="border-top:3px solid ${COLORS[p]?.solid||'#999'};">
+        <p class="lbl">${p}</p>
+        <p class="val">${avg[p]}%</p>
+        <p class="sub">${fmt(ventas(p))}</p>
+      </div>`).join('')}
+    `;
+  }
+}
+
+// ── Leyenda ───────────────────────────────────────────────────────
+function buildLegend(plats) {
+  document.getElementById('legendRow').innerHTML = plats.map(p =>
+    `<div class="leg-item">
+      <span class="leg-sq" style="background:${COLORS[p]?.solid||'#999'};"></span>
+      <span>${p}</span>
+    </div>`
+  ).join('');
+}
+
+loadData();
+</script>
+</body>
+</html>
